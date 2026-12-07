@@ -119,3 +119,9 @@ The client uses curl when the extension is loaded, otherwise PHP's own streams (
 php tests/run.php
 php tests/run.php https://api.tylercaptcha.com tk_pub_… tk_sec_…    # also the transports, against Tyler
 ```
+
+## Source
+
+This package is developed in [tylercaptcha/integrations](https://github.com/tylercaptcha/integrations) (folder
+`php/`). The `tyler-captcha-php` repository is a read-only copy for Packagist: open issues and pull requests in
+`integrations`.
