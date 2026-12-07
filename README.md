@@ -1,6 +1,6 @@
 # Tyler Captcha for PHP
 
-[![CI](https://github.com/tylercaptcha/integrations/actions/workflows/ci.yml/badge.svg)](https://github.com/tylercaptcha/integrations/actions/workflows/ci.yml) [![Packagist](https://img.shields.io/packagist/v/tylercaptcha/tyler-captcha)](https://packagist.org/packages/tylercaptcha/tyler-captcha) [![PHP tested](https://img.shields.io/badge/PHP%20tested-7.4%20to%208.6-777bb4)](https://github.com/tylercaptcha/integrations/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/tylercaptcha/integrations/blob/main/php/LICENSE)
+[![CI](https://github.com/tylercaptcha/integrations/actions/workflows/ci.yml/badge.svg)](https://github.com/tylercaptcha/integrations/actions/workflows/ci.yml) [![Packagist](https://raw.githubusercontent.com/tylercaptcha/integrations/main/.github/badges/php-version.svg)](https://packagist.org/packages/tylercaptcha/tyler-captcha) [![PHP tested](https://raw.githubusercontent.com/tylercaptcha/integrations/main/.github/badges/php-tested.svg)](https://github.com/tylercaptcha/integrations/actions/workflows/ci.yml) [![License: MIT](https://raw.githubusercontent.com/tylercaptcha/integrations/main/.github/badges/license-mit.svg)](https://github.com/tylercaptcha/integrations/blob/main/php/LICENSE)
 
 Server-side verification for [Tyler Captcha](https://tylercaptcha.com/), the invisible captcha. PHP 7.4 or later,
 no dependency.
