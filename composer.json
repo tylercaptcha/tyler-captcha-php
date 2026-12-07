@@ -1,0 +1,19 @@
+{
+    "name": "tylercaptcha/tyler-captcha",
+    "description": "Server-side verification for Tyler Captcha, the invisible captcha.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["captcha", "bot", "anti-spam", "security", "tyler"],
+    "homepage": "https://tylercaptcha.com/",
+    "require": {
+        "php": ">=7.4",
+        "ext-json": "*"
+    },
+    "suggest": {
+        "ext-curl": "Used to call Tyler Captcha when present (PHP streams otherwise)",
+        "psr/http-client": "To use your own PSR-18 client (Psr18Transport)"
+    },
+    "autoload": {
+        "psr-4": {"TylerCaptcha\\": "src/"}
+    }
+}

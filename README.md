@@ -1,0 +1,121 @@
+# Tyler Captcha for PHP
+
+Server-side verification for [Tyler Captcha](https://tylercaptcha.com/), the invisible captcha. PHP 7.4 or later,
+no dependency.
+
+```bash
+composer require tylercaptcha/tyler-captcha
+```
+
+## Verify a form
+
+The page loads the script and marks the form (see the [integration guide](https://tylercaptcha.com/docs/)):
+
+```html
+<script src="https://js.tylercaptcha.com/v1/api.js" data-sitekey="tk_pub_…" defer></script>
+<form method="post" action="/contact" data-tyler data-tyler-action="contact">…</form>
+```
+
+On the server:
+
+```php
+use TylerCaptcha\Client;
+use TylerCaptcha\Request;
+
+$tyler = new Client(getenv('TYLER_SECRET'));
+
+$verdict = $tyler->verify(Request::token(), 'contact', ['subject' => $_POST['email'] ?? null]);
+if (!$verdict->isAllowed()) {
+    http_response_code(403);
+    exit('Your submission could not be verified, please try again.');
+}
+// … handle the form
+```
+
+`Request::token()` reads the `tyler_token` field, or the `X-Tyler-Token` header for requests sent in JavaScript.
+The second argument is the form's `data-tyler-action`: always pass it, its settings in the console apply.
+
+## What the client decides for you
+
+| Situation | Verdict |
+|---|---|
+| Tyler says `allow`, `challenge` or `block` | That decision |
+| No token, malformed token, or a token Tyler refuses (replayed, expired, from another site) | `block`, or `allow` with `'strict' => false` |
+| Tyler unreachable, slow (3 s), or answering with an error | `allow`: a captcha outage must not take your site down. `isUnavailable()` is true, and the incident is logged |
+| Monthly quota of the plan used up | `allow`, unchecked. `isQuotaExceeded()` is true, and the incident is logged |
+
+`'strict' => false` is for the observation phase: nothing is refused until you turn protection on in the console.
+
+Never show the visitor why they were refused: the same neutral message for every refusal. `reasons()`, `score()`
+and `wouldAction()` are for your logs only.
+
+## The challenge
+
+When Tyler hesitates, offer the one-click challenge instead of refusing. Answer HTTP 409 with `{"challenge": true}`:
+the script opens the challenge and sends the request again with a proof.
+
+```php
+$verdict = $tyler->verify(Request::token(), 'contact', ['challenge_token' => Request::challengeToken()]);
+if ($verdict->needsChallenge()) {
+    http_response_code(409);
+    header('Content-Type: application/json');
+    exit('{"challenge": true}');
+}
+```
+
+## Logins and accounts
+
+Tell Tyler which account each request is about, and whether a login succeeded: it then sees account farms and
+credential stuffing. The site key is needed for these calls.
+
+```php
+$tyler = new Client(getenv('TYLER_SECRET'), ['site_key' => 'tk_pub_…']);
+
+$user = find_user($_POST['login']);                          // your code; null if unknown
+$account = Client::account($user ? (string) $user->id : null, $_POST['login']);
+
+$verdict = $tyler->verify(Request::token(), 'signin', ['account' => $account]);
+if ($verdict->isBlocked()) { http_response_code(403); exit; }
+
+$ok = $user !== null && password_verify($_POST['password'], $user->hash);
+if ($verdict->ref() !== null) {
+    $tyler->loginResult($verdict->ref(), $ok, $account);     // every attempt, successful or not
+}
+```
+
+`Client::account()` gives the internal id of an existing account, otherwise a hash of the identifier typed: the
+identifier itself never leaves your server. When an account is deleted: `$tyler->forgetAccount($account)`.
+
+## Options
+
+```php
+new Client($secret, [
+    'site_key'  => 'tk_pub_…',       // for loginResult(), forgetAccount(), checkKeys()
+    'strict'    => true,             // false: a missing or refused token is let through (observation)
+    'timeout'   => 3.0,              // seconds, past which the request is let through
+    'transport' => $transport,       // see below
+    'logger'    => function (string $level, string $message) { /* … */ },   // error_log() by default
+]);
+```
+
+`$tyler->checkKeys()` tells whether the site key and the secret are a valid pair, without recording anything: for a
+settings page or a deployment check. In pre-production, use the test key `tk_test_…` with a test secret
+`tk_sec_test_…`: it never blocks. The two pairs do not mix.
+
+## Transports
+
+The client uses curl when the extension is loaded, otherwise PHP's own streams (they only need openssl and
+`allow_url_fopen`). To go through your framework's HTTP layer:
+
+- **PSR-18** (Guzzle, Symfony HttpClient…): `new Psr18Transport($client, $requestFactory, $streamFactory)`. Set a
+  short timeout on that client (3 s): PSR-18 has none, and a hung call would hold your visitor's request. This is
+  why the client never picks a PSR-18 client on its own.
+- **Anything else**: `new CallableTransport(function (string $url, string $json, float $timeout) { … })`, returning
+  `[status, body]`, or `null` when no answer came. The class comment shows WordPress's `wp_remote_post`.
+
+## Tests
+
+```bash
+php tests/run.php
+php tests/run.php https://api.tylercaptcha.com tk_pub_… tk_sec_…    # also the transports, against Tyler
+```
