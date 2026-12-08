@@ -53,7 +53,12 @@ and `wouldAction()` are for your logs only.
 
 ## The challenge
 
-When Tyler hesitates, offer the one-click challenge instead of refusing:
+Usually there is nothing to do: when Tyler already hesitates as the visitor sends the form, the script opens the
+challenge right away, before anything is sent, and the proof travels with the token. Your server gets `allow`. If
+the visitor closes the challenge, nothing is sent.
+
+Rarely, the doubt only appears when your server verifies the token (it sent `subject` or `account`, for example).
+Then offer the one-click challenge instead of refusing:
 
 - **Requests sent with `window.tyler.fetch()`**: answer HTTP 409 with `{"challenge": true}`. The script opens the
   challenge, then sends the request again with a proof in the `X-Tyler-Challenge` header.
