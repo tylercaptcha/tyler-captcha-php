@@ -53,12 +53,18 @@ and `wouldAction()` are for your logs only.
 
 ## The challenge
 
-When Tyler hesitates, offer the one-click challenge instead of refusing. Answer HTTP 409 with `{"challenge": true}`:
-the script opens the challenge and sends the request again with a proof.
+When Tyler hesitates, offer the one-click challenge instead of refusing:
+
+- **Requests sent with `window.tyler.fetch()`**: answer HTTP 409 with `{"challenge": true}`. The script opens the
+  challenge, then sends the request again with a proof in the `X-Tyler-Challenge` header.
+- **HTML forms**: show the form again, with its values and the `data-tyler-challenge` attribute on the `<form>`. On
+  the next submission, the script opens the challenge first, then sends the form with a `challenge_token` field.
+
+`Request::challengeToken()` reads the proof, from either:
 
 ```php
 $verdict = $tyler->verify(Request::token(), 'contact', ['challenge_token' => Request::challengeToken()]);
-if ($verdict->needsChallenge()) {
+if ($verdict->needsChallenge()) {      // sent with window.tyler.fetch(); a form: show it again instead
     http_response_code(409);
     header('Content-Type: application/json');
     exit('{"challenge": true}');
