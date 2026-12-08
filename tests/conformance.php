@@ -51,7 +51,7 @@ foreach ($doc['cases'] as $case) {
             $problems[] = "$k sent";
         }
     }
-    echo ($problems ? 'FAIL ' : 'ok   ') . $case['name'] . ($problems ? ' — ' . implode('; ', $problems) : '') . "\n";
+    echo ($problems ? 'FAIL ' : 'ok   ') . $case['name'] . ($problems ? ': ' . implode('; ', $problems) : '') . "\n";
     $failed += $problems ? 1 : 0;
 }
 echo $failed ? "\n$failed failed\n" : "\nall " . count($doc['cases']) . " cases passed\n";
