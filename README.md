@@ -14,9 +14,13 @@ composer require tylercaptcha/tyler-captcha
 The page loads the script and marks the form (see the [integration guide](https://tylercaptcha.com/docs/)):
 
 ```html
-<script src="https://js.tylercaptcha.com/v1/api.js" data-sitekey="tk_pub_…" defer></script>
+<script src="https://js.tylercaptcha.com/v1/api.js" data-sitekey="tk_pub_…" async></script>
 <form method="post" action="/contact" data-tyler data-tyler-action="contact">…</form>
 ```
+
+Keep `async`: with `defer`, the page's other scripts would wait for Tyler's. Page code that calls `window.tyler`
+goes through `tylerReady()`, from the [integration guide](https://tylercaptcha.com/en/docs/): the script may not have
+arrived yet.
 
 On the server:
 
