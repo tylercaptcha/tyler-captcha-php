@@ -55,6 +55,26 @@ The second argument is the form's `data-tyler-action`: always pass it, its setti
 Never show the visitor why they were refused: the same neutral message for every refusal. `reasons()`, `score()`
 and `wouldAction()` are for your logs only.
 
+## The refusal message
+
+A refused visitor needs a way out. `$verdict->reference()` is the reference of the visit (8 characters, null without
+a token): the only field you may show them. They quote it when contacting you, and you find the visit with it in the
+console (Visits). The client builds the message for you:
+
+```php
+$tyler = new Client(getenv('TYLER_SECRET'), ['site_key' => 'tk_pub_…', 'contact_url' => '/contact', 'lang' => 'fr']);
+
+echo $tyler->refusalHtml($verdict);   // escaped <p class="tyler-refusal">: message, reference, contact link, help link
+$tyler->refusalText($verdict);        // the same in plain text (flash message, e-mail)
+$tyler->refusal($verdict);            // ['error' => 'refused', 'reference' => …, 'contact' => …, 'help' => …], for JSON
+$tyler->helpUrl($verdict->reference());
+```
+
+The help page (`https://tylercaptcha.com/blocked/` in French, `/en/blocked/` otherwise) tells the visitor what to try
+and sends them back to you, never to Tyler Captcha; with `site_key`, it shows the contact page set in the console for
+your site. The reference and the key are in the fragment of the address, which the browser does not send. Languages:
+`en`, `fr`, `de`, `es` (option `lang`, or the second argument of each method).
+
 ## The challenge
 
 Usually there is nothing to do: when Tyler already hesitates as the visitor sends the form, the script opens the
@@ -107,7 +127,9 @@ identifier itself never leaves your server. When an account is deleted: `$tyler-
 
 ```php
 new Client($secret, [
-    'site_key'  => 'tk_pub_…',       // for loginResult(), forgetAccount(), checkKeys()
+    'site_key'  => 'tk_pub_…',       // for loginResult(), forgetAccount(), checkKeys(); in helpUrl()
+    'contact_url' => '/contact',     // your contact page (https://… or a path), in the refusal message
+    'lang'      => 'en',             // language of the refusal message: en, fr, de, es
     'strict'    => true,             // false: a missing or refused token is let through (observation)
     'timeout'   => 3.0,              // seconds, past which the request is let through
     'transport' => $transport,       // see below

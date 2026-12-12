@@ -127,6 +127,16 @@ final class Verdict
         return is_string($this->answer['ref'] ?? null) ? $this->answer['ref'] : null;
     }
 
+    /**
+     * Reference of the visit (8 characters): the only field you may show a refused visitor, who gives it to you
+     * when contacting you; you find the visit in the console with it. Null without a verdict of Tyler.
+     */
+    public function reference(): ?string
+    {
+        $value = $this->answer['reference'] ?? null;
+        return is_string($value) && preg_match('/^[0-9a-f]{8}$/D', $value) ? $value : null;
+    }
+
     /** The decision Tyler would take with protection on: for your logs during observation, never for the visitor. */
     public function wouldAction(): ?string
     {

@@ -25,9 +25,23 @@ use TylerCaptcha\Transport\TransportException;
  */
 final class Client
 {
-    public const VERSION = '0.1.0';
+    public const VERSION = '0.2.0';
     public const API_URL = 'https://api.tylercaptcha.com';
     private const TOKEN_RE = '/^[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+$/D';
+    /** The help page of a refused visitor: in French, and in English for every other language. */
+    public const HELP_URL = 'https://tylercaptcha.com/blocked/';
+    public const HELP_URL_EN = 'https://tylercaptcha.com/en/blocked/';
+    /** The refusal message in the languages of the widget: message, reference, contact (text, link), help. */
+    public const MESSAGES = [
+        'en' => ['Your submission could not be verified.', 'Reference: {ref}.', 'Contact the site: {url}.',
+                 'Contact the site', 'What can I do?'],
+        'fr' => ["Votre envoi n'a pas pu être vérifié.", 'Référence : {ref}.', 'Contacter le site : {url}.',
+                 'Contacter le site', 'Que faire ?'],
+        'de' => ['Ihre Übermittlung konnte nicht überprüft werden.', 'Referenz: {ref}.', 'Website kontaktieren: {url}.',
+                 'Website kontaktieren', 'Was kann ich tun?'],
+        'es' => ['No se ha podido verificar su envío.', 'Referencia: {ref}.', 'Contactar con el sitio: {url}.',
+                 'Contactar con el sitio', '¿Qué puedo hacer?'],
+    ];
 
     /** @var string */
     private $secret;
@@ -43,6 +57,10 @@ final class Client
     private $transport;
     /** @var callable(string, string): void */
     private $logger;
+    /** @var string|null */
+    private $contactUrl;
+    /** @var string */
+    private $lang;
 
     /**
      * @param string $secret The site's secret (tk_sec_… or tk_sec_test_…). Server-side only.
@@ -52,7 +70,9 @@ final class Client
      *     timeout?: float,
      *     strict?: bool,
      *     transport?: Transport,
-     *     logger?: callable(string, string): void
+     *     logger?: callable(string, string): void,
+     *     contact_url?: string,
+     *     lang?: string
      * } $options
      *   site_key  the public key (tk_pub_… or tk_test_…): needed by loginResult(), forgetAccount() and checkKeys()
      *   api_url   another address of the API (tests)
@@ -60,7 +80,10 @@ final class Client
      *   strict    true (default): a missing or refused token is refused. false: allowed, for the observation phase
      *   transport how to reach Tyler; by default curl if present, otherwise PHP streams
      *   logger    receives (level, message), level "warning" or "error"; error_log() by default
-     * @throws ConfigurationException when no way to make an HTTPS request exists
+     *   contact_url your contact page (https://… or a path such as /contact), in the refusal message
+     *   lang      language of the refusal message by default: en (default), fr, de or es
+     * The site key also goes in helpUrl(), for the help page to show your contact page (set in the console).
+     * @throws ConfigurationException when no way to make an HTTPS request exists, or contact_url is not an address
      */
     public function __construct(string $secret, array $options = [])
     {
@@ -76,6 +99,91 @@ final class Client
         $this->logger = $options['logger'] ?? static function (string $level, string $message): void {
             error_log('[' . $level . '] ' . $message);
         };
+        $contact = isset($options['contact_url']) ? (string) $options['contact_url'] : '';
+        if ($contact !== '' && !preg_match('#^(https?://|/(?!/))#', $contact)) {
+            throw new ConfigurationException('Tyler Captcha: contact_url must start with https://, http:// or /');
+        }
+        $this->contactUrl = $contact !== '' ? $contact : null;
+        $this->lang = self::lang($options['lang'] ?? 'en');
+    }
+
+    /**
+     * Tyler Captcha's help page for a refused visitor: what to try, then how to contact you. The reference and the
+     * site key go in the fragment (#…), never sent to a server.
+     */
+    public function helpUrl(?string $reference = null, ?string $lang = null): string
+    {
+        $url = self::lang($lang ?? $this->lang) === 'fr' ? self::HELP_URL : self::HELP_URL_EN;
+        $parts = [];
+        if ($reference !== null && preg_match('/^[0-9a-f]{8}$/D', $reference)) {
+            $parts[] = 'ref=' . $reference;
+        }
+        if ($this->siteKey !== null && preg_match('/^[A-Za-z0-9_]{4,64}$/D', $this->siteKey)) {
+            $parts[] = 'k=' . $this->siteKey;
+        }
+        return $url . ($parts ? '#' . implode('&', $parts) : '');
+    }
+
+    /**
+     * The JSON body of a refusal: ['error' => 'refused', 'reference', 'contact', 'help']. Nothing about the cause:
+     * the same for every refusal.
+     *
+     * @return array<string, string>
+     */
+    public function refusal(Verdict $verdict, ?string $lang = null): array
+    {
+        $out = ['error' => 'refused'];
+        if ($verdict->reference() !== null) {
+            $out['reference'] = $verdict->reference();
+        }
+        if ($this->contactUrl !== null) {
+            $out['contact'] = $this->contactUrl;
+        }
+        $out['help'] = $this->helpUrl($verdict->reference(), $lang);
+        return $out;
+    }
+
+    /** The refusal message in plain text: neutral, with the reference, your contact page and the help page. */
+    public function refusalText(Verdict $verdict, ?string $lang = null): string
+    {
+        [$msg, $ref, $contact, , $help] = self::MESSAGES[self::lang($lang ?? $this->lang)];
+        $out = [$msg];
+        if ($verdict->reference() !== null) {
+            $out[] = str_replace('{ref}', $verdict->reference(), $ref);
+        }
+        if ($this->contactUrl !== null) {
+            $out[] = str_replace('{url}', $this->contactUrl, $contact);
+        }
+        $out[] = $help . ' ' . $this->helpUrl($verdict->reference(), $lang);
+        return implode(' ', $out);
+    }
+
+    /** The refusal message as an HTML paragraph (class tyler-refusal), escaped, ready to show in a form. */
+    public function refusalHtml(Verdict $verdict, ?string $lang = null): string
+    {
+        [$msg, $ref, , $contact, $help] = self::MESSAGES[self::lang($lang ?? $this->lang)];
+        $out = [self::esc($msg)];
+        if ($verdict->reference() !== null) {
+            $out[] = str_replace('{ref}', '<code>' . $verdict->reference() . '</code>', self::esc($ref));
+        }
+        if ($this->contactUrl !== null) {
+            $out[] = '<a href="' . self::esc($this->contactUrl) . '">' . self::esc($contact) . '</a>.';
+        }
+        $out[] = '<a href="' . self::esc($this->helpUrl($verdict->reference(), $lang))
+            . '" target="_blank" rel="noopener noreferrer">' . self::esc($help) . '</a>';
+        return '<p class="tyler-refusal">' . implode(' ', $out) . '</p>';
+    }
+
+    private static function lang(?string $lang): string
+    {
+        $code = strtolower(substr(trim((string) $lang), 0, 2));
+        return isset(self::MESSAGES[$code]) ? $code : 'en';
+    }
+
+    /** HTML escaping shared by every SDK: & < > " (attributes are double-quoted). */
+    private static function esc(string $text): string
+    {
+        return str_replace(['&', '<', '>', '"'], ['&amp;', '&lt;', '&gt;', '&quot;'], $text);
     }
 
     /**
